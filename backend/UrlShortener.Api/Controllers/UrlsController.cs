@@ -1,4 +1,5 @@
 using Microsoft.AspNetCore.Mvc;
+using UrlShortener.Api.Exceptions;
 using UrlShortener.Api.Models;
 using UrlShortener.Api.Services;
 
@@ -18,9 +19,20 @@ public class UrlsController : ControllerBase
 
     // POST /shorten
     [HttpPost("shorten")]
+    [ProducesResponseType(typeof(ShortenUrlResponse), StatusCodes.Status201Created)]
+    [ProducesResponseType(StatusCodes.Status400BadRequest)]
     public async Task<IActionResult> Shorten([FromBody] ShortenUrlRequest request)
-    {        
-                            return Ok();
+    {
+        try
+        {
+            var baseUrl = GetBaseUrl();
+            var response = await _service.ShortenAsync(request, baseUrl);
+            return Created(response.ShortUrl, response);
+        }
+        catch (Exception ex) when (ex is InvalidAliasException || ex is DuplicateAliasException)
+        {
+            return BadRequest(new { error = ex.Message });
+        }
     }
 
     // GET /urls
