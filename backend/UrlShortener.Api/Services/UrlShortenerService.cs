@@ -11,6 +11,11 @@ public class UrlShortenerService : IUrlShortenerService
 {
     private readonly AppDbContext _db;
 
+    private static readonly HashSet<string> ReservedAliases = new(StringComparer.OrdinalIgnoreCase) 
+    { 
+        "urls" 
+    };
+
     public UrlShortenerService(AppDbContext db)
     {
         _db = db;
@@ -25,10 +30,7 @@ public class UrlShortenerService : IUrlShortenerService
         {
             var alias = isCustomAlias ? request.CustomAlias!.Trim() : GenerateAlias();
 
-            if (!IsValidAlias(alias))
-            {
-                throw new InvalidAliasException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
-            }
+            ValidateAlias(alias);
 
             if (isCustomAlias && await _db.ShortenedUrls.AnyAsync(u => u.Alias == alias))
             {
@@ -125,11 +127,19 @@ public class UrlShortenerService : IUrlShortenerService
         return RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 8);
     }
 
-    private static bool IsValidAlias(string alias)
+    private static void ValidateAlias(string alias)
     {
-        if (alias.Length < 2 || alias.Length > 64)
-            return false;
+        if (alias.Length < 2 || 
+            alias.Length > 64 ||
+            !alias.All(c => char.IsLetterOrDigit(c) || c == '-'))
+        {
+            throw new InvalidAliasException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
+        }
 
-        return alias.All(c => char.IsLetterOrDigit(c) || c == '-');
+        // Reject reserved aliases, e.g. "urls" which is used for the API list endpoint.
+        if (ReservedAliases.Contains(alias))
+        {
+            throw new InvalidAliasException("This alias is reserved.");
+        }
     }
 }
