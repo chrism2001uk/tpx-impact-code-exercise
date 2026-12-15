@@ -31,6 +31,22 @@ describe('ShortenForm', () => {
     expect(await screen.findByText(/letters, numbers, and hyphens/i)).toBeInTheDocument();
   });
 
+  it('shows a validation error for an alias that is too short', async () => {
+    render(<ShortenForm onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText(/long url/i), 'https://example.com');
+    await userEvent.type(screen.getByLabelText(/custom alias/i), 'A');
+    fireEvent.click(screen.getByRole('button', { name: /shorten url/i }));
+    expect(await screen.findByText(/between 2 and 64 characters long/i)).toBeInTheDocument();
+  });
+
+  it('shows a validation error for an alias that is too long', async () => {
+    render(<ShortenForm onSubmit={vi.fn()} />);
+    await userEvent.type(screen.getByLabelText(/long url/i), 'https://example.com');
+    await userEvent.type(screen.getByLabelText(/custom alias/i), 'fYPHmFMsEvHkkzOI3y-Apqs4aVsFlzdN0xpbOzy2xCrXn5izwVgraV-97YNxPwKP-N');
+    fireEvent.click(screen.getByRole('button', { name: /shorten url/i }));
+    expect(await screen.findByText(/between 2 and 64 characters long/i)).toBeInTheDocument();
+  });
+
   it('calls onSubmit with fullUrl and no alias when alias is empty', async () => {
     const onSubmit = vi.fn().mockResolvedValue(true);
     render(<ShortenForm onSubmit={onSubmit} />);

@@ -29,13 +29,19 @@ export function ShortenForm({ onSubmit, disabled }: ShortenFormProps) {
     }
 
     const trimmedAlias = customAlias.trim();
+
     if (trimmedAlias && !/^[a-zA-Z0-9-]+$/.test(trimmedAlias)) {
       setValidationError('Alias may only contain letters, numbers, and hyphens.');
       return;
     }
 
+    if (trimmedAlias && (trimmedAlias.length < 2 || trimmedAlias.length > 64)) {
+      setValidationError('Alias must be between 2 and 64 characters long.');
+      return;
+    }
+
     setSubmitting(true);
-    
+
     try {
       const succeeded = await onSubmit(fullUrl.trim(), customAlias.trim() || undefined);
       if (succeeded) {
