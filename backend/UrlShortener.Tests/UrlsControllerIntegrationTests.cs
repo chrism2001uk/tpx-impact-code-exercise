@@ -101,14 +101,14 @@ public class UrlsControllerIntegrationTests : IClassFixture<WebApplicationFactor
     }
 
     [Fact]
-    public async Task Post_Shorten_DuplicateAlias_Returns400()
+    public async Task Post_Shorten_DuplicateAlias_Returns409()
     {
         var client = CreateClient();
 
         await client.PostAsJsonAsync("/shorten", new { fullUrl = "https://a.com", customAlias = "clash" });
         var response = await client.PostAsJsonAsync("/shorten", new { fullUrl = "https://b.com", customAlias = "clash" });
 
-        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
+        response.StatusCode.Should().Be(HttpStatusCode.Conflict);
     }
 
     [Fact]

@@ -29,9 +29,13 @@ public class UrlsController : ControllerBase
             var response = await _service.ShortenAsync(request, baseUrl);
             return Created(response.ShortUrl, response);
         }
-        catch (Exception ex) when (ex is InvalidAliasException || ex is DuplicateAliasException)
+        catch (InvalidAliasException ex)
         {
             return BadRequest(new { error = ex.Message });
+        }
+        catch (DuplicateAliasException ex)
+        {
+            return Conflict(new { error = ex.Message });
         }
     }
 
