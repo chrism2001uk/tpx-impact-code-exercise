@@ -21,6 +21,7 @@ public class UrlsController : ControllerBase
     [HttpPost("shorten")]
     [ProducesResponseType(typeof(ShortenUrlResponse), StatusCodes.Status201Created)]
     [ProducesResponseType(StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(StatusCodes.Status409Conflict)]
     public async Task<IActionResult> Shorten([FromBody] ShortenUrlRequest request)
     {
         try
