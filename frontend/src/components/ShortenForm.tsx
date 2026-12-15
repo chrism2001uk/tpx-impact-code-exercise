@@ -15,7 +15,33 @@ export function ShortenForm({ onSubmit, disabled }: ShortenFormProps) {
   const handleSubmit = async (e: FormEvent) => {
     e.preventDefault();
     setValidationError(null);
+
+    const trimmedUrl = fullUrl.trim();
+
+    if (!trimmedUrl) {
+      setValidationError('URL is required.');
+      return;
+    }
+
+    if (!isValidUrl(trimmedUrl)) {
+      setValidationError('Please enter a valid URL.');
+      return;
+    }
+
+    const trimmedAlias = customAlias.trim();
+
+    if (trimmedAlias && !/^[a-zA-Z0-9-]+$/.test(trimmedAlias)) {
+      setValidationError('Alias may only contain letters, numbers, and hyphens.');
+      return;
+    }
+
+    if (trimmedAlias && (trimmedAlias.length < 2 || trimmedAlias.length > 64)) {
+      setValidationError('Alias must be between 2 and 64 characters long.');
+      return;
+    }
+
     setSubmitting(true);
+
     try {
       const succeeded = await onSubmit(fullUrl.trim(), customAlias.trim() || undefined);
       if (succeeded) {
@@ -26,6 +52,15 @@ export function ShortenForm({ onSubmit, disabled }: ShortenFormProps) {
       setSubmitting(false);
     }
   };
+
+  function isValidUrl(value: string): boolean {
+    try {
+      new URL(value);
+      return true;
+    } catch {
+      return false;
+    }
+  }
 
   return (
     <form className="shorten-form" onSubmit={handleSubmit} noValidate>
