@@ -7,7 +7,7 @@ interface UseUrlShortenerReturn {
   loading: boolean;
   error: string | null;
   lastCreated: ShortenUrlResponse | null;
-  shorten: (fullUrl: string, customAlias?: string) => Promise<void>;
+  shorten: (fullUrl: string, customAlias?: string) => Promise<boolean>;
   deleteUrl: (alias: string) => Promise<void>;
   clearLastCreated: () => void;
 }
@@ -43,8 +43,10 @@ export function useUrlShortener(): UseUrlShortenerReturn {
       setLastCreated(result);
       // Refresh the list
       await fetchAll();
+      return true;
     } catch (e) {
       setError(e instanceof Error ? e.message : 'Failed to shorten URL.');
+      return false;
     }
   }, [fetchAll]);
 

@@ -14,7 +14,3 @@ export interface UrlListItem {
   fullUrl: string;
   shortUrl: string;
 }
-
-export interface ApiError {
-  error: string;
-}

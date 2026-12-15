@@ -1,7 +1,7 @@
 import { useState, type FormEvent } from 'react';
 
 interface ShortenFormProps {
-  onSubmit: (fullUrl: string, customAlias?: string) => Promise<void>;
+  onSubmit: (fullUrl: string, customAlias?: string) => Promise<boolean>;
   disabled?: boolean;
 }
 
@@ -17,9 +17,11 @@ export function ShortenForm({ onSubmit, disabled }: ShortenFormProps) {
     setValidationError(null);
     setSubmitting(true);
     try {
-      await onSubmit(fullUrl.trim(), customAlias.trim() || undefined);
-      setFullUrl('');
-      setCustomAlias('');
+      const succeeded = await onSubmit(fullUrl.trim(), customAlias.trim() || undefined);
+      if (succeeded) {
+        setFullUrl('');
+        setCustomAlias('');
+      }
     } finally {
       setSubmitting(false);
     }

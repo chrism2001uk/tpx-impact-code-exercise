@@ -6,8 +6,17 @@ async function handleResponse<T>(res: Response): Promise<T> {
   if (!res.ok) {
     let message = `Request failed (${res.status})`;
     try {
-      const body = await res.json();
-      if (body?.error) message = body.error;
+      const body: unknown = await res.json();
+      if (body && typeof body === 'object') {
+        const problem = body as { errors?: unknown; detail?: unknown };
+        const errors = problem.errors;
+        const messages = errors && typeof errors === 'object' && !Array.isArray(errors)
+          ? Object.values(errors).flatMap((value: unknown) =>
+              Array.isArray(value) ? value.filter((item): item is string => typeof item === 'string' && item.trim().length > 0) : [])
+          : [];
+        if (messages.length > 0) message = messages.join(' ');
+        else if (typeof problem.detail === 'string' && problem.detail.trim()) message = problem.detail;
+      }
     } catch {
       // ignore parse errors
     }
