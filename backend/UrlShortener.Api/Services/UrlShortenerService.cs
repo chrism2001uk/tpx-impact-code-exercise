@@ -1,5 +1,8 @@
+﻿using Microsoft.Data.Sqlite;
 using Microsoft.EntityFrameworkCore;
+using System.Security.Cryptography;
 using UrlShortener.Api.Data;
+using UrlShortener.Api.Exceptions;
 using UrlShortener.Api.Models;
 
 namespace UrlShortener.Api.Services;
@@ -8,6 +11,11 @@ public class UrlShortenerService : IUrlShortenerService
 {
     private readonly AppDbContext _db;
 
+    private static readonly HashSet<string> ReservedAliases = new(StringComparer.OrdinalIgnoreCase) 
+    { 
+        "urls" 
+    };
+
     public UrlShortenerService(AppDbContext db)
     {
         _db = db;
@@ -15,32 +23,57 @@ public class UrlShortenerService : IUrlShortenerService
 
     public async Task<ShortenUrlResponse> ShortenAsync(ShortenUrlRequest request, string baseUrl)
     {
-        var alias = string.IsNullOrWhiteSpace(request.CustomAlias)
-            ? GenerateAlias()
-            : request.CustomAlias.Trim();
+        const int maxAttempts = 5;
+        var isCustomAlias = !string.IsNullOrWhiteSpace(request.CustomAlias);
 
-        if (!IsThisThingValidOrNot(alias))
-            throw new ArgumentException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
-
-        var exists = await _db.ShortenedUrls.AnyAsync(u => u.Alias == alias);
-        if (exists)
-            throw new InvalidOperationException($"The alias '{alias}' is already taken.");
-
-        var entry = new ShortenedUrl
+        for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
-            Alias = alias,
-            FullUrl = request.FullUrl
-        };
+            var alias = isCustomAlias ? request.CustomAlias!.Trim() : GenerateAlias();
 
-        _db.ShortenedUrls.Add(entry);
-        await _db.SaveChangesAsync();
+            ValidateAlias(alias);
 
-        return new ShortenUrlResponse
-        {
-            Alias = alias,
-            FullUrl = request.FullUrl,
-            ShortUrl = $"{baseUrl}/{alias}"
-        };
+            if (isCustomAlias && await _db.ShortenedUrls.AnyAsync(u => u.Alias == alias))
+            {
+                throw new DuplicateAliasException($"The alias '{alias}' is already taken.");
+            }
+
+            var entry = new ShortenedUrl
+            {
+                Alias = alias,
+                FullUrl = request.FullUrl
+            };
+
+            _db.ShortenedUrls.Add(entry);
+
+            try
+            {
+                await _db.SaveChangesAsync();
+
+                return new ShortenUrlResponse
+                {
+                    Alias = alias,
+                    FullUrl = request.FullUrl,
+                    ShortUrl = $"{baseUrl}/{alias}"
+                };
+            }
+            catch (DbUpdateException ex) when (ex.InnerException is SqliteException
+                {
+                    SqliteErrorCode: 19,           // SQLITE_CONSTRAINT
+                    SqliteExtendedErrorCode: 2067  // SQLITE_CONSTRAINT_UNIQUE
+                })
+            {
+                // CRITICAL: Detach the failed entity so EF Core doesn't try to re-insert 
+                // the duplicate on the next loop iteration.
+                _db.Entry(entry).State = EntityState.Detached;
+
+                if (isCustomAlias)
+                {
+                    throw new DuplicateAliasException($"The alias '{alias}' is already taken.");
+                }
+            }
+        }
+
+        throw new InvalidOperationException("Failed to generate a unique alias after multiple attempts.");
     }
 
     public async Task<string?> GetFullUrlAsync(string alias)
@@ -73,15 +106,17 @@ public class UrlShortenerService : IUrlShortenerService
         // The method uses asynchronous operations to ensure non-blocking database access, which is important for scalability and performance in web applications.
         // The use of AsNoTracking in the GetFullUrlAsync and GetAllAsync methods improves performance for read-only queries by not tracking the returned entities in the DbContext's change tracker.
         // The GenerateAlias and IsValidAlias methods are placeholders for the logic to generate a unique alias and validate the alias format, respectively. The actual implementation of these methods would depend on the specific requirements of the URL shortening service.
-        
-        ShortenedUrl entry = await _db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
-        if (entry is null)
-            return false;
 
-        _db.SaveChangesAsync();
+        ShortenedUrl? entry = await _db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
+
+        if (entry is null)
+        {
+            return false;
+        }
+
         _db.ShortenedUrls.Remove(entry);
-       
-     
+        await _db.SaveChangesAsync();
+
         return true;
     }
 
@@ -89,14 +124,22 @@ public class UrlShortenerService : IUrlShortenerService
 
     private static string GenerateAlias()
     {
-        return new string(""); // Placeholder for alias generation logic
+        return RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 8);
     }
 
-    private static bool IsThisThingValidOrNot(string alias)
+    private static void ValidateAlias(string alias)
     {
-        if (alias.Length < 2 || alias.Length > 64)
-            return false;
+        if (alias.Length < 2 || 
+            alias.Length > 64 ||
+            !alias.All(c => char.IsLetterOrDigit(c) || c == '-'))
+        {
+            throw new InvalidAliasException("Alias may only contain letters, numbers, and hyphens (2–64 characters).");
+        }
 
-        return alias.All(c => char.IsLetterOrDigit(c) || c == '-');
+        // Reject reserved aliases, e.g. "urls" which is used for the API list endpoint.
+        if (ReservedAliases.Contains(alias))
+        {
+            throw new InvalidAliasException("This alias is reserved.");
+        }
     }
 }
