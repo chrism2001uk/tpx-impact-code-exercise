@@ -20,8 +20,9 @@ public class UrlsController : ControllerBase
     // POST /shorten
     [HttpPost("shorten")]
     [ProducesResponseType(typeof(ShortenUrlResponse), StatusCodes.Status201Created)]
-    [ProducesResponseType(StatusCodes.Status400BadRequest)]
-    [ProducesResponseType(StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status409Conflict)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> Shorten([FromBody] ShortenUrlRequest request)
     {
         try
@@ -32,11 +33,11 @@ public class UrlsController : ControllerBase
         }
         catch (InvalidAliasException ex)
         {
-            return BadRequest(new { error = ex.Message });
+            return Problem(ex.Message, StatusCodes.Status400BadRequest);
         }
         catch (DuplicateAliasException ex)
         {
-            return Conflict(new { error = ex.Message });
+            return Problem(ex.Message, StatusCodes.Status409Conflict);
         }
     }
 
@@ -53,12 +54,16 @@ public class UrlsController : ControllerBase
     // GET /{alias}  — redirect
     [HttpGet("{alias}")]
     [ProducesResponseType(StatusCodes.Status302Found)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> RedirectToUrl(string alias)
     {
         var fullUrl = await _service.GetFullUrlAsync(alias);
+
         if (fullUrl is null)
-            return NotFound(new { error = $"No URL found for alias '{alias}'." });
+        {
+            return Problem($"No URL found for alias '{alias}'.", StatusCodes.Status404NotFound);
+        }
 
         return Redirect(fullUrl);
     }
@@ -66,12 +71,16 @@ public class UrlsController : ControllerBase
     // DELETE /{alias}
     [HttpDelete("{alias}")]
     [ProducesResponseType(StatusCodes.Status204NoContent)]
-    [ProducesResponseType(StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status404NotFound)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> Delete(string alias)
     {
         var deleted = await _service.DeleteAsync(alias);
+
         if (!deleted)
-            return NotFound(new { error = $"No URL found for alias '{alias}'." });
+        {
+            return Problem($"No URL found for alias '{alias}'.", StatusCodes.Status404NotFound);
+        }
 
         return NoContent();
     }
@@ -79,5 +88,11 @@ public class UrlsController : ControllerBase
     private string GetBaseUrl()
     {
         return $"{Request.Scheme}://{Request.Host}";
+    }
+
+    private ObjectResult Problem(string errorMessage, int statusCode)
+    {
+        _logger.LogError("Error: {ErrorMessage}", errorMessage);
+        return Problem(detail: errorMessage, statusCode: statusCode);
     }
 }
