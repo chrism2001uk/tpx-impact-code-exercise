@@ -37,11 +37,12 @@ describe('Pagination Controls', () => {
 
   it('renders pagination controls when items exist', () => {
     render(<App />);
-    
-    const paginationDiv = screen.getByRole('button', { name: 'Previous page' }).closest('.pagination');
+
+    const paginationDiv = screen.getByRole('button', { name: 'Previous page' }).closest<HTMLDivElement>('div.pagination');
     expect(paginationDiv).toBeInTheDocument();
-    expect(within(paginationDiv!).getByLabelText('Previous page')).toBeInTheDocument();
-    expect(within(paginationDiv!).getByLabelText('Next page')).toBeInTheDocument();
+    if (!paginationDiv) throw new Error('Pagination controls not found');
+    expect(within(paginationDiv).getByLabelText('Previous page')).toBeInTheDocument();
+    expect(within(paginationDiv).getByLabelText('Next page')).toBeInTheDocument();
   });
 
   it('disables previous button on first page', () => {
