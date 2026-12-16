@@ -158,7 +158,7 @@ public class UrlsControllerIntegrationTests : IClassFixture<WebApplicationFactor
     // --- GET /urls ---
 
     [Fact]
-    public async Task Get_Urls_ReturnsAllShortenedUrls()
+    public async Task Get_Urls_ReturnsPaginatedResponseWithDefaults()
     {
         var client = CreateClient();
         await client.PostAsJsonAsync("/shorten", new { fullUrl = "https://one.com", customAlias = "list-one" });
@@ -167,9 +167,59 @@ public class UrlsControllerIntegrationTests : IClassFixture<WebApplicationFactor
         var response = await client.GetAsync("/urls");
 
         response.StatusCode.Should().Be(HttpStatusCode.OK);
-        var body = await response.Content.ReadFromJsonAsync<List<UrlListItem>>();
-        body!.Should().Contain(u => u.Alias == "list-one");
-        body.Should().Contain(u => u.Alias == "list-two");
+        var body = await response.Content.ReadFromJsonAsync<UrlListResponse>();
+        body.Should().NotBeNull();
+        body!.TotalCount.Should().Be(2);
+        body.Page.Should().Be(1);
+        body.PageSize.Should().Be(10);
+        body.Items.Should().Contain(u => u.Alias == "list-one");
+        body.Items.Should().Contain(u => u.Alias == "list-two");
+    }
+
+    [Fact]
+    public async Task Get_Urls_WithPaginationParameters_ReturnsRequestedPage()
+    {
+        var client = CreateClient();
+        await client.PostAsJsonAsync("/shorten", new { fullUrl = "https://one.com", customAlias = "page-one" });
+        await client.PostAsJsonAsync("/shorten", new { fullUrl = "https://two.com", customAlias = "page-two" });
+        await client.PostAsJsonAsync("/shorten", new { fullUrl = "https://three.com", customAlias = "page-three" });
+
+        var response = await client.GetAsync("/urls?page=2&pageSize=1");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<UrlListResponse>();
+        body.Should().NotBeNull();
+        body!.TotalCount.Should().Be(3);
+        body.Page.Should().Be(2);
+        body.PageSize.Should().Be(1);
+        body.Items.Select(item => item.Alias).Should().Equal("page-two");
+    }
+
+    [Fact]
+    public async Task Get_Urls_WithMaximumPageSize_IsAccepted()
+    {
+        var client = CreateClient();
+
+        var response = await client.GetAsync("/urls?page=1&pageSize=100");
+
+        response.StatusCode.Should().Be(HttpStatusCode.OK);
+        var body = await response.Content.ReadFromJsonAsync<UrlListResponse>();
+        body.Should().NotBeNull();
+        body!.Page.Should().Be(1);
+        body.PageSize.Should().Be(100);
+    }
+
+    [Theory]
+    [InlineData("/urls?page=0")]
+    [InlineData("/urls?pageSize=0")]
+    [InlineData("/urls?pageSize=101")]
+    public async Task Get_Urls_WithInvalidPaginationParameters_ReturnsBadRequest(string path)
+    {
+        var client = CreateClient();
+
+        var response = await client.GetAsync(path);
+
+        response.StatusCode.Should().Be(HttpStatusCode.BadRequest);
     }
 
     // --- DELETE /{alias} ---

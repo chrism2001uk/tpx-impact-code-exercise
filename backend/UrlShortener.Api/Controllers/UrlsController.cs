@@ -43,12 +43,14 @@ public class UrlsController : ControllerBase
 
     // GET /urls
     [HttpGet("urls")]
-    [ProducesResponseType(typeof(IEnumerable<UrlListItem>), StatusCodes.Status200OK)]
-    public async Task<IActionResult> GetAll()
+    [ProducesResponseType(typeof(UrlListResponse), StatusCodes.Status200OK)]
+    [ProducesResponseType(typeof(ValidationProblemDetails), StatusCodes.Status400BadRequest)]
+    [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
+    public async Task<IActionResult> GetAll([FromQuery] PaginationRequest paginationRequest)
     {
         var baseUrl = GetBaseUrl();
-        var urls = await _service.GetAllAsync(baseUrl);
-        return Ok(urls);
+        var response = await _service.GetAllAsync(baseUrl, paginationRequest.Page, paginationRequest.PageSize);
+        return Ok(response);
     }
 
     // GET /{alias}  — redirect

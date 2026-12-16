@@ -4,7 +4,8 @@ import { ResultBanner } from './components/ResultBanner';
 import { UrlTable } from './components/UrlTable';
 
 export default function App() {
-  const { urls, loading, error, lastCreated, shorten, deleteUrl, clearLastCreated } = useUrlShortener();
+  const { urlListResponse, loading, error, lastCreated, shorten, deleteUrl, clearLastCreated, onPageChange } = useUrlShortener();
+  const totalPages = urlListResponse ? Math.ceil(urlListResponse.totalCount / urlListResponse.pageSize) : 0;
 
   return (
     <div className="app">
@@ -39,14 +40,29 @@ export default function App() {
         <section className="card" aria-labelledby="list-heading">
           <h2 id="list-heading" className="card__title">
             All shortened URLs
-            {urls.length > 0 && (
-              <span className="badge">{urls.length}</span>
+            {urlListResponse && urlListResponse.totalCount > 0 && (
+              <span className="badge">{urlListResponse.totalCount}</span>
             )}
           </h2>
           {loading ? (
             <p className="loading">Loading…</p>
           ) : (
-            <UrlTable urls={urls} onDelete={deleteUrl} />
+            <UrlTable urls={urlListResponse?.items ?? []} onDelete={deleteUrl} />
+          )}
+
+          {/* Pagination Controls */}
+          {urlListResponse && urlListResponse.totalCount > 0 && (
+            <div className="pagination">
+              <button aria-label="Previous page" onClick={() => onPageChange(urlListResponse.page - 1)} disabled={urlListResponse.page === 1 || loading}>
+                &lt;
+              </button>
+              <span>
+                {urlListResponse.page} of {totalPages}
+              </span>
+              <button aria-label="Next page" onClick={() => onPageChange(urlListResponse.page + 1)} disabled={urlListResponse.page >= totalPages || loading}>
+                &gt;
+              </button>
+            </div>
           )}
         </section>
       </main>

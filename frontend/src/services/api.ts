@@ -1,4 +1,4 @@
-import type { ShortenUrlRequest, ShortenUrlResponse, UrlListItem } from '../types/api';
+import type { ShortenUrlRequest, ShortenUrlResponse, UrlListResponse } from '../types/api';
 
 const API_BASE = import.meta.env.VITE_API_BASE_URL ?? '';
 
@@ -28,21 +28,37 @@ async function handleResponse<T>(res: Response): Promise<T> {
 }
 
 export const api = {
-  shorten(request: ShortenUrlRequest): Promise<ShortenUrlResponse> {
-    return fetch(`${API_BASE}/shorten`, {
+  async shorten(request: ShortenUrlRequest): Promise<ShortenUrlResponse> {
+    const r = await fetch(`${API_BASE}/shorten`, {
       method: 'POST',
       headers: { 'Content-Type': 'application/json' },
       body: JSON.stringify(request),
-    }).then((r) => handleResponse<ShortenUrlResponse>(r));
+    });
+    return await handleResponse<ShortenUrlResponse>(r);
   },
 
-  listAll(): Promise<UrlListItem[]> {
-    return fetch(`${API_BASE}/urls`).then((r) => handleResponse<UrlListItem[]>(r));
+  async listAll(page?: number, pageSize?: number): Promise<UrlListResponse> {
+    const params = new URLSearchParams();
+
+    if (page !== undefined) {
+      params.append('page', page.toString());
+    }
+
+    if (pageSize !== undefined) {
+      params.append('pageSize', pageSize.toString());
+    }
+
+    const query = params.toString();
+    const url = query ? `${API_BASE}/urls?${query}` : `${API_BASE}/urls`;
+    const response = await fetch(url);
+
+    return await handleResponse<UrlListResponse>(response);
   },
 
-  delete(alias: string): Promise<void> {
-    return fetch(`${API_BASE}/${encodeURIComponent(alias)}`, {
+  async delete(alias: string): Promise<void> {
+    const r = await fetch(`${API_BASE}/${encodeURIComponent(alias)}`, {
       method: 'DELETE',
-    }).then((r) => handleResponse<void>(r));
+    });
+    return await handleResponse<void>(r);
   },
 };
