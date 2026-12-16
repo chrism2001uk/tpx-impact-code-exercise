@@ -95,6 +95,84 @@ describe('api service', () => {
     expect(fetch).toHaveBeenCalledWith('/urls');
   });
 
+  it('listAll sends page query parameter when provided', async () => {
+    const mockResponse = {
+      totalCount: 25,
+      page: 2,
+      pageSize: 10,
+      items: [{ alias: 'test', fullUrl: 'https://test.com', shortUrl: 'http://host/test' }],
+    };
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => mockResponse,
+    } as Response);
+
+    await api.listAll(2);
+
+    expect(fetch).toHaveBeenCalledWith('/urls?page=2');
+  });
+
+  it('listAll sends pageSize query parameter when provided', async () => {
+    const mockResponse = {
+      totalCount: 25,
+      page: 1,
+      pageSize: 20,
+      items: [],
+    };
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => mockResponse,
+    } as Response);
+
+    await api.listAll(undefined, 20);
+
+    expect(fetch).toHaveBeenCalledWith('/urls?pageSize=20');
+  });
+
+  it('listAll sends both page and pageSize query parameters', async () => {
+    const mockResponse = {
+      totalCount: 25,
+      page: 3,
+      pageSize: 5,
+      items: [],
+    };
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => mockResponse,
+    } as Response);
+
+    await api.listAll(3, 5);
+
+    expect(fetch).toHaveBeenCalledWith('/urls?page=3&pageSize=5');
+  });
+
+  it('listAll returns pagination metadata', async () => {
+    const mockResponse = {
+      totalCount: 100,
+      page: 2,
+      pageSize: 10,
+      items: [
+        { alias: 'item1', fullUrl: 'https://url1.com', shortUrl: 'http://host/item1' },
+        { alias: 'item2', fullUrl: 'https://url2.com', shortUrl: 'http://host/item2' },
+      ],
+    };
+    globalThis.fetch = vi.fn().mockResolvedValue({
+      ok: true,
+      status: 200,
+      json: async () => mockResponse,
+    } as Response);
+
+    const result = await api.listAll(2, 10);
+
+    expect(result.totalCount).toBe(100);
+    expect(result.page).toBe(2);
+    expect(result.pageSize).toBe(10);
+    expect(result.items.length).toBe(2);
+  });
+
   it('delete sends DELETE to /{alias}', async () => {
     globalThis.fetch = vi.fn().mockResolvedValue({
       ok: true,
