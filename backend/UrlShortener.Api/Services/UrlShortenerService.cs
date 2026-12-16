@@ -11,9 +11,10 @@ public class UrlShortenerService : IUrlShortenerService
 {
     private readonly AppDbContext _db;
 
-    private static readonly HashSet<string> ReservedAliases = new(StringComparer.OrdinalIgnoreCase) 
-    { 
-        "urls" 
+    // List of reserved aliases that cannot be used for shortened URLs.
+    private static readonly HashSet<string> ReservedAliases = new(StringComparer.OrdinalIgnoreCase)
+    {
+        "urls"
     };
 
     public UrlShortenerService(AppDbContext db)
@@ -57,10 +58,10 @@ public class UrlShortenerService : IUrlShortenerService
                 };
             }
             catch (DbUpdateException ex) when (ex.InnerException is SqliteException
-                {
-                    SqliteErrorCode: 19,           // SQLITE_CONSTRAINT
-                    SqliteExtendedErrorCode: 2067  // SQLITE_CONSTRAINT_UNIQUE
-                })
+            {
+                SqliteErrorCode: 19,           // SQLITE_CONSTRAINT
+                SqliteExtendedErrorCode: 2067  // SQLITE_CONSTRAINT_UNIQUE
+            })
             {
                 // CRITICAL: Detach the failed entity so EF Core doesn't try to re-insert 
                 // the duplicate on the next loop iteration.
@@ -85,28 +86,46 @@ public class UrlShortenerService : IUrlShortenerService
         return entry?.FullUrl;
     }
 
-    public async Task<IEnumerable<UrlListItem>> GetAllAsync(string baseUrl)
+    public async Task<UrlListResponse> GetAllAsync(string baseUrl, int page, int pageSize)
     {
-        return await _db.ShortenedUrls
-            .AsNoTracking()
-            .OrderByDescending(u => u.CreatedAt)
-            .Select(u => new UrlListItem
-            {
-                Alias = u.Alias,
-                FullUrl = u.FullUrl,
-                ShortUrl = $"{baseUrl}/{u.Alias}"
-            })
-            .ToListAsync();
+        await using var transaction = await _db.Database.BeginTransactionAsync(
+            System.Data.IsolationLevel.Serializable);
+
+        var totalCount = await _db.ShortenedUrls.CountAsync();
+        var offset = ((long)page - 1) * pageSize;  // Use long to prevent overflow for large page numbers
+        var items = new List<UrlListItem>();
+
+        // if offset is less than the totalCount, get the items for the current page, otherwise return an empty list
+        if (offset < totalCount)
+        {
+            items = await _db.ShortenedUrls
+                .AsNoTracking()
+                .OrderByDescending(u => u.CreatedAt)
+                .ThenByDescending(u => u.Id)
+                .Skip((int)offset)
+                .Take(pageSize)
+                .Select(u => new UrlListItem
+                {
+                    Alias = u.Alias,
+                    FullUrl = u.FullUrl,
+                    ShortUrl = $"{baseUrl}/{u.Alias}"
+                })
+                .ToListAsync();
+        }
+        
+        await transaction.CommitAsync();
+
+        return new UrlListResponse
+        {
+            Page = page,
+            PageSize = pageSize,
+            TotalCount = totalCount,
+            Items = items
+        };
     }
 
     public async Task<bool> DeleteAsync(string alias)
     {
-        //method to delete a shortened url from the database based on the alias provided. It returns true if the deletion was successful, and false if no entry was found for the given alias.
-        // It first queries the database for an entry with the specified alias. If found, it removes the entry and saves the changes to the database. If not found, it simply returns false.
-        // The method uses asynchronous operations to ensure non-blocking database access, which is important for scalability and performance in web applications.
-        // The use of AsNoTracking in the GetFullUrlAsync and GetAllAsync methods improves performance for read-only queries by not tracking the returned entities in the DbContext's change tracker.
-        // The GenerateAlias and IsValidAlias methods are placeholders for the logic to generate a unique alias and validate the alias format, respectively. The actual implementation of these methods would depend on the specific requirements of the URL shortening service.
-
         ShortenedUrl? entry = await _db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
 
         if (entry is null)
@@ -129,7 +148,7 @@ public class UrlShortenerService : IUrlShortenerService
 
     private static void ValidateAlias(string alias)
     {
-        if (alias.Length < 2 || 
+        if (alias.Length < 2 ||
             alias.Length > 64 ||
             !alias.All(c => char.IsLetterOrDigit(c) || c == '-'))
         {
