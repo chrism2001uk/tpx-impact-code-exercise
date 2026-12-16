@@ -14,3 +14,10 @@ export interface UrlListItem {
   fullUrl: string;
   shortUrl: string;
 }
+
+export interface UrlListResponse {
+  totalCount: number;
+  page: number;
+  pageSize: number;
+  items: UrlListItem[];
+}
