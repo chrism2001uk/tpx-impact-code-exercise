@@ -1,0 +1,17 @@
+services:
+  api:
+    image: ghcr.io/chrism2001uk/tpx-impact-code-exercise-backend:latest
+    volumes:
+      - sqlite-data:/data
+    restart: unless-stopped
+
+  frontend:
+    image: ghcr.io/chrism2001uk/tpx-impact-code-exercise-frontend:latest
+    ports:
+      - "${PORT:-8080}:80"
+    depends_on:
+      - api
+    restart: unless-stopped
+
+volumes:
+  sqlite-data:
