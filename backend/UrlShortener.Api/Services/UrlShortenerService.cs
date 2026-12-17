@@ -12,6 +12,7 @@ public class UrlShortenerService : IUrlShortenerService
     private readonly AppDbContext _db;
 
     // List of reserved aliases that cannot be used for shortened URLs.
+    // Note. Ideally move this into configuration and inject into the service.
     private static readonly HashSet<string> ReservedAliases = new(StringComparer.OrdinalIgnoreCase)
     {
         "urls"
@@ -27,6 +28,7 @@ public class UrlShortenerService : IUrlShortenerService
         const int maxAttempts = 5;
         var isCustomAlias = !string.IsNullOrWhiteSpace(request.CustomAlias);
 
+        // Attempt to generate a unique alias, retrying up to maxAttempts to handle potential race conditions.
         for (var attempt = 0; attempt < maxAttempts; attempt++)
         {
             var alias = isCustomAlias ? request.CustomAlias!.Trim() : GenerateAlias();
@@ -88,8 +90,10 @@ public class UrlShortenerService : IUrlShortenerService
 
     public async Task<UrlListResponse> GetAllAsync(string baseUrl, int page, int pageSize)
     {
-        await using var transaction = await _db.Database.BeginTransactionAsync(
-            System.Data.IsolationLevel.Serializable);
+        // Use a transaction to ensure consistent reads during pagination.
+        // Ensures no new entries are added or removed while counting and fetching the page.
+        // Note: In a high-concurrency environment, this could affect performance, due to locking.
+        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
 
         var totalCount = await _db.ShortenedUrls.CountAsync();
         var offset = ((long)page - 1) * pageSize;  // Use long to prevent overflow for large page numbers
@@ -143,6 +147,7 @@ public class UrlShortenerService : IUrlShortenerService
 
     private static string GenerateAlias()
     {
+        // Generates a random alias consisting of 8 alphanumeric characters.
         return RandomNumberGenerator.GetString("abcdefghijklmnopqrstuvwxyzABCDEFGHIJKLMNOPQRSTUVWXYZ0123456789", 8);
     }
 
