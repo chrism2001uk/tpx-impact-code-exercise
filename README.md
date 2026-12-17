@@ -263,11 +263,11 @@ Suggested fix would be to refactor to use a configured public endpoint. This cou
 
 ## Mismatch in ASCII vs Unicode for alias validation
 
-Nginx proxy and frontend validation only accepts ASCII, however the API validates the API with char.IsLetterOrDigit which accepts unicode characters. 
+Nginx proxy and frontend validation only accepts ASCII, however the API validates the alias with char.IsLetterOrDigit which accepts unicode characters. 
 
 Potential to create an alias with unicode characters via a direct call to the API which could not be forwarded by the proxy.
 
-Suggested fix would be to replace isLetterOrDigit with specific ASCII sequence matching the nginx regex patten.
+Suggested fix would be to replace isLetterOrDigit with specific ASCII sequence matching the nginx regex pattern.
 
 ## Observability
 
