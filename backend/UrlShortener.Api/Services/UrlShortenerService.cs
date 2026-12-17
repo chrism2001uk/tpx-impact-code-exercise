@@ -7,9 +7,8 @@ using UrlShortener.Api.Models;
 
 namespace UrlShortener.Api.Services;
 
-public class UrlShortenerService : IUrlShortenerService
+public class UrlShortenerService(AppDbContext db) : IUrlShortenerService
 {
-    private readonly AppDbContext _db;
 
     // List of reserved aliases that cannot be used for shortened URLs.
     // Note. Ideally move this into configuration and inject into the service.
@@ -17,11 +16,6 @@ public class UrlShortenerService : IUrlShortenerService
     {
         "urls"
     };
-
-    public UrlShortenerService(AppDbContext db)
-    {
-        _db = db;
-    }
 
     public async Task<ShortenUrlResponse> ShortenAsync(ShortenUrlRequest request, string baseUrl)
     {
@@ -35,7 +29,7 @@ public class UrlShortenerService : IUrlShortenerService
 
             ValidateAlias(alias);
 
-            if (isCustomAlias && await _db.ShortenedUrls.AnyAsync(u => u.Alias == alias))
+            if (isCustomAlias && await db.ShortenedUrls.AnyAsync(u => u.Alias == alias))
             {
                 throw new DuplicateAliasException($"The alias '{alias}' is already taken.");
             }
@@ -46,11 +40,11 @@ public class UrlShortenerService : IUrlShortenerService
                 FullUrl = request.FullUrl
             };
 
-            _db.ShortenedUrls.Add(entry);
+            db.ShortenedUrls.Add(entry);
 
             try
             {
-                await _db.SaveChangesAsync();
+                await db.SaveChangesAsync();
 
                 return new ShortenUrlResponse
                 {
@@ -67,7 +61,7 @@ public class UrlShortenerService : IUrlShortenerService
             {
                 // CRITICAL: Detach the failed entity so EF Core doesn't try to re-insert 
                 // the duplicate on the next loop iteration.
-                _db.Entry(entry).State = EntityState.Detached;
+                db.Entry(entry).State = EntityState.Detached;
 
                 if (isCustomAlias)
                 {
@@ -81,7 +75,7 @@ public class UrlShortenerService : IUrlShortenerService
 
     public async Task<string?> GetFullUrlAsync(string alias)
     {
-        var entry = await _db.ShortenedUrls
+        var entry = await db.ShortenedUrls
             .AsNoTracking()
             .FirstOrDefaultAsync(u => u.Alias == alias);
 
@@ -93,16 +87,16 @@ public class UrlShortenerService : IUrlShortenerService
         // Use a transaction to ensure consistent reads during pagination.
         // Ensures no new entries are added or removed while counting and fetching the page.
         // Note: In a high-concurrency environment, this could affect performance, due to locking.
-        await using var transaction = await _db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
+        await using var transaction = await db.Database.BeginTransactionAsync(System.Data.IsolationLevel.Serializable);
 
-        var totalCount = await _db.ShortenedUrls.CountAsync();
+        var totalCount = await db.ShortenedUrls.CountAsync();
         var offset = ((long)page - 1) * pageSize;  // Use long to prevent overflow for large page numbers
         var items = new List<UrlListItem>();
 
         // if offset is less than the totalCount, get the items for the current page, otherwise return an empty list
         if (offset < totalCount)
         {
-            items = await _db.ShortenedUrls
+            items = await db.ShortenedUrls
                 .AsNoTracking()
                 .OrderByDescending(u => u.CreatedAt)
                 .ThenByDescending(u => u.Id)
@@ -130,15 +124,15 @@ public class UrlShortenerService : IUrlShortenerService
 
     public async Task<bool> DeleteAsync(string alias)
     {
-        ShortenedUrl? entry = await _db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
+        ShortenedUrl? entry = await db.ShortenedUrls.FirstOrDefaultAsync(u => u.Alias == alias);
 
         if (entry is null)
         {
             return false;
         }
 
-        _db.ShortenedUrls.Remove(entry);
-        await _db.SaveChangesAsync();
+        db.ShortenedUrls.Remove(entry);
+        await db.SaveChangesAsync();
 
         return true;
     }

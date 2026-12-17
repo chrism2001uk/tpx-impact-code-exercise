@@ -11,38 +11,33 @@ using Xunit;
 
 namespace UrlShortener.Tests;
 
-public class UrlsControllerIntegrationTests : IClassFixture<WebApplicationFactory<Program>>
+public class UrlsControllerIntegrationTests(WebApplicationFactory<Program> factory) : IClassFixture<WebApplicationFactory<Program>>
 {
-    private readonly WebApplicationFactory<Program> _factory;
-
-    public UrlsControllerIntegrationTests(WebApplicationFactory<Program> factory)
+    private readonly WebApplicationFactory<Program> _factory = factory.WithWebHostBuilder(builder =>
     {
-        _factory = factory.WithWebHostBuilder(builder =>
+        builder.ConfigureServices(services =>
         {
-            builder.ConfigureServices(services =>
+            var descriptor = services.SingleOrDefault(
+                d => d.ServiceType == typeof(DbContextOptions<AppDbContext>));
+            if (descriptor != null)
+                services.Remove(descriptor);
+
+            var connection = new SqliteConnection("Data Source=:memory:");
+            connection.Open();
+
+            services.AddSingleton(connection);
+            services.AddDbContext<AppDbContext>((sp, options) =>
             {
-                var descriptor = services.SingleOrDefault(
-                    d => d.ServiceType == typeof(DbContextOptions<AppDbContext>));
-                if (descriptor != null)
-                    services.Remove(descriptor);
-
-                var connection = new SqliteConnection("Data Source=:memory:");
-                connection.Open();
-
-                services.AddSingleton(connection);
-                services.AddDbContext<AppDbContext>((sp, options) =>
-                {
-                    var sqliteConnection = sp.GetRequiredService<SqliteConnection>();
-                    options.UseSqlite(sqliteConnection);
-                });
-
-                var serviceProvider = services.BuildServiceProvider();
-                using var scope = serviceProvider.CreateScope();
-                var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
-                db.Database.EnsureCreated();
+                var sqliteConnection = sp.GetRequiredService<SqliteConnection>();
+                options.UseSqlite(sqliteConnection);
             });
+
+            var serviceProvider = services.BuildServiceProvider();
+            using var scope = serviceProvider.CreateScope();
+            var db = scope.ServiceProvider.GetRequiredService<AppDbContext>();
+            db.Database.EnsureCreated();
         });
-    }
+    });
 
     private HttpClient CreateClient() => _factory.CreateClient(
         new WebApplicationFactoryClientOptions { AllowAutoRedirect = false });
@@ -59,7 +54,7 @@ public class UrlsControllerIntegrationTests : IClassFixture<WebApplicationFactor
             fullUrl = "https://example.com/some/path"
         });
 
-        if(!response.IsSuccessStatusCode)
+        if (!response.IsSuccessStatusCode)
         {
             var errorContent = await response.Content.ReadAsStringAsync();
             throw new Exception($"Request failed with status code {response.StatusCode}: {errorContent}");

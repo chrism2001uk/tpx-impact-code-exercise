@@ -7,17 +7,8 @@ using UrlShortener.Api.Services;
 namespace UrlShortener.Api.Controllers;
 
 [ApiController]
-public class UrlsController : ControllerBase
+public class UrlsController(IUrlShortenerService service, ILogger<UrlsController> logger) : ControllerBase
 {
-    private readonly IUrlShortenerService _service;
-    private readonly ILogger<UrlsController> _logger;
-
-    public UrlsController(IUrlShortenerService service, ILogger<UrlsController> logger)
-    {
-        _service = service;
-        _logger = logger;
-    }
-
     /// <summary>
     /// Creates a short URL for the supplied destination URL.
     /// </summary>
@@ -36,8 +27,8 @@ public class UrlsController : ControllerBase
         try
         {
             var baseUrl = GetBaseUrl();
-            var response = await _service.ShortenAsync(request, baseUrl);
-            _logger.LogInformation("Short URL created for alias {Alias}", response.Alias);
+            var response = await service.ShortenAsync(request, baseUrl);
+            logger.LogInformation("Short URL created for alias {Alias}", response.Alias);
             return Created(response.ShortUrl, response);
         }
         catch (InvalidAliasException ex)
@@ -67,7 +58,7 @@ public class UrlsController : ControllerBase
         [FromQuery(Name = "pageSize")][Range(1, 100)] int pageSize = 10)
     {
         var baseUrl = GetBaseUrl();
-        var response = await _service.GetAllAsync(baseUrl, page, pageSize);
+        var response = await service.GetAllAsync(baseUrl, page, pageSize);
         return Ok(response);
     }
 
@@ -84,7 +75,7 @@ public class UrlsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> RedirectToUrl(string alias)
     {
-        var fullUrl = await _service.GetFullUrlAsync(alias);
+        var fullUrl = await service.GetFullUrlAsync(alias);
 
         if (fullUrl is null)
         {
@@ -107,14 +98,14 @@ public class UrlsController : ControllerBase
     [ProducesResponseType(typeof(ProblemDetails), StatusCodes.Status500InternalServerError)]
     public async Task<IActionResult> Delete(string alias)
     {
-        var deleted = await _service.DeleteAsync(alias);
+        var deleted = await service.DeleteAsync(alias);
 
         if (!deleted)
         {
             return Problem($"No URL found for alias '{alias}'.", StatusCodes.Status404NotFound);
         }
         
-        _logger.LogInformation("Short URL deleted for alias {Alias}", alias);
+        logger.LogInformation("Short URL deleted for alias {Alias}", alias);
         return NoContent();
     }
 
@@ -125,7 +116,7 @@ public class UrlsController : ControllerBase
 
     private ObjectResult Problem(string errorMessage, int statusCode)
     {
-        _logger.LogDebug("Error: {ErrorMessage}", errorMessage);
+        logger.LogDebug("Error: {ErrorMessage}", errorMessage);
         return Problem(detail: errorMessage, statusCode: statusCode);
     }
 }

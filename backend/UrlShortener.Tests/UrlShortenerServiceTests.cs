@@ -33,6 +33,7 @@ public class UrlShortenerServiceTests : IDisposable
     {
         _db.Dispose();
         _connection.Dispose();
+        GC.SuppressFinalize(this);
     }
 
     // --- ShortenAsync ---
