@@ -37,6 +37,7 @@ public class UrlsController : ControllerBase
         {
             var baseUrl = GetBaseUrl();
             var response = await _service.ShortenAsync(request, baseUrl);
+            _logger.LogInformation("Short URL created for alias {Alias}", response.Alias);
             return Created(response.ShortUrl, response);
         }
         catch (InvalidAliasException ex)
@@ -112,7 +113,8 @@ public class UrlsController : ControllerBase
         {
             return Problem($"No URL found for alias '{alias}'.", StatusCodes.Status404NotFound);
         }
-
+        
+        _logger.LogInformation("Short URL deleted for alias {Alias}", alias);
         return NoContent();
     }
 
@@ -123,7 +125,7 @@ public class UrlsController : ControllerBase
 
     private ObjectResult Problem(string errorMessage, int statusCode)
     {
-        _logger.LogError("Error: {ErrorMessage}", errorMessage);
+        _logger.LogDebug("Error: {ErrorMessage}", errorMessage);
         return Problem(detail: errorMessage, statusCode: statusCode);
     }
 }
