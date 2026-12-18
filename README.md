@@ -255,6 +255,10 @@ Returns `204 No Content` when the URL is deleted, or `404 Not Found` if the alia
 
 # Additional Notes / Future Work
 
+## Pagesize control in UI
+
+I added support for passing the page size as a query paramater with a default value of 10 to the API.  I have not implemented this functionality in the frontend at the time of publishing due to time constraints, this could be added fairly easily as the API service in the frontend supports the passing of the pagesize query param, it would just need to be added to the UI.
+
 ## Incorrect request scheme when deployed behind proxy tunnel
 
 Noticed that when accessed via a proxy in front of service, e.g. cloudflare, because the service constructs the alias URL using the request scheme, it can present the scheme as http:// as the service is internally hosted on http only.
